@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>基于AI的校园二手交易推荐系统</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:"Microsoft Yahei"}
+body{background:#f5f7fa;padding:20px}
+.container{max-width:1100px;margin:0 auto}
+h1{text-align:center;color:#222;margin-bottom:20px;font-size:24px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px;align-items:center}
+input,select,button{padding:8px 12px;font-size:14px;border:1px solid #ccc;border-radius:6px}
+button{background:#4080ff;color:#fff;border:none;cursor:pointer}
+button:hover{background:#296ed8}
+.add-box{background:#fff;padding:16px;border-radius:8px;margin-bottom:20px}
+.add-box h3{margin-bottom:10px}
+.goods-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.card{background:#fff;padding:14px;border-radius:8px;border:1px solid #eee}
+.card h4{margin-bottom:6px;color:#222}
+.price{color:#e63946;font-weight:bold;margin:6px 0}
+.tag{font-size:13px;color:#666}
+.desc{font-size:13px;color:#555;margin:8px 0}
+.btns{margin-top:10px;display:flex;gap:6px}
+.modal{display:none;position:fixed;inset:0;background:#00000055;align-items:center;justify-content:center}
+.modal-content{background:#fff;padding:20px;width:90%;max-width:500px;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>基于AI的校园二手交易推荐系统</h1>
+  <div class="bar">
+    <input id="search" placeholder="搜索商品">
+    <select id="cate">
+      <option value="">全部分类</option>
+      <option value="书籍">书籍</option>
+      <option value="电子产品">电子产品</option>
+      <option value="生活用品">生活用品</option>
+      <option value="服饰">服饰</option>
+    </select>
+    <select id="sort">
+      <option value="">默认排序</option>
+      <option value="asc">价格升序</option>
+      <option value="desc">价格降序</option>
+    </select>
+    <button onclick="renderGoods()">查询+推荐</button>
+  </div>
+
+  <div class="add-box">
+    <h3>发布闲置商品</h3>
+    <input id="gName" placeholder="商品名称">
+    <select id="gCate">
+      <option value="书籍">书籍</option>
+      <option value="电子产品">电子产品</option>
+      <option value="生活用品">生活用品</option>
+      <option value="服饰">服饰</option>
+    </select>
+    <input id="gPrice" placeholder="价格" type="number">
+    <input id="gDesc" placeholder="商品描述">
+    <button onclick="addGoods()">发布</button>
+  </div>
+
+  <div class="goods-wrap" id="goodsList"></div>
+</div>
+
+<script>
+// 本地读取商品
+function getGoods(){
+  let data = localStorage.getItem("secondHandGoods");
+  return data ? JSON.parse(data) : [
+    {id:1,name:"高数教材",cate:"书籍",price:20,desc:"几乎全新",tag:["教材","书"]},
+    {id:2,name:"蓝牙耳机",cate:"电子产品",price:85,desc:"续航正常",tag:["耳机","数码"]},
+    {id:3,name:"保温杯",cate:"生活用品",price:15,desc:"保温效果好",tag:["杯子","日用"]}
+  ];
+}
+function saveGoods(list){
+  localStorage.setItem("secondHandGoods",JSON.stringify(list));
+}
+
+// 添加商品
+function addGoods(){
+  let name = document.getElementById("gName").value.trim();
+  let cate = document.getElementById("gCate").value;
+  let price = Number(document.getElementById("gPrice").value);
+  let desc = document.getElementById("gDesc").value.trim();
+  if(!name || !price){alert("名称和价格不能为空");return;}
+  let list = getGoods();
+  list.push({
+    id:Date.now(),
+    name,cate,price,desc,tag:[cate,name]
+  })
+  saveGoods(list);
+  renderGoods();
+}
+
+// 相似度推荐算法
+function recommend(list,keyword,cateFilter){
+  let kw = keyword.toLowerCase();
+  return list.sort((a,b)=>{
+    let scoreA = 0,scoreB =0;
+    if(cateFilter && a.cate === cateFilter) scoreA += 3;
+    if(cateFilter && b.cate === cateFilter) scoreB += 3;
+    if(a.name.toLowerCase().includes(kw)) scoreA += 2;
+    if(b.name.toLowerCase().includes(kw)) scoreB += 2;
+    return scoreB - scoreA;
+  })
+}
+
+// 渲染页面
+function renderGoods(){
+  let keyword = document.getElementById("search").value.trim().toLowerCase();
+  let cateFilter = document.getElementById("cate").value;
+  let sortType = document.getElementById("sort").value;
+  let list = getGoods();
+
+  // 过滤
+  if(cateFilter){
+    list = list.filter(item=>item.cate === cateFilter);
+  }
+  if(keyword){
+    list = list.filter(item=>
+      item.name.toLowerCase().includes(keyword) || item.desc.toLowerCase().includes(keyword)
+    )
+  }
+  // 价格排序
+  if(sortType === "asc") list.sort((x,y)=>x.price-y.price);
+  if(sortType === "desc") list.sort((x,y)=>y.price-x.price);
+
+  // 推荐加权
+  list = recommend(list,keyword,cateFilter);
+
+  let html = "";
+  list.forEach(item=>{
+    html += `
+      <div class="card">
+        <h4>${item.name}</h4>
+        <div class="price">¥${item.price}</div>
+        <div class="tag">分类：${item.cate}</div>
+        <div class="desc">${item.desc}</div>
+        <div class="btns">
+          <button onclick="collect(${item.id})">收藏</button>
+        </div>
+      </div>
+    `
+  })
+  document.getElementById("goodsList").innerHTML = html || "<p>暂无商品</p>";
+}
+
+function collect(id){
+  let fav = JSON.parse(localStorage.getItem("fav") || "[]");
+  if(!fav.includes(id)) fav.push(id);
+  localStorage.setItem("fav",JSON.stringify(fav));
+  alert("收藏成功！");
+}
+
+renderGoods();
+</script>
+</body>
+</html>
